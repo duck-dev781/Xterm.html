@@ -1,0 +1,47 @@
+name: Build standalone ESP32 terminal
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install xterm.js 6.0.0 and build tools
+        run: |
+          npm install --no-save --no-package-lock \
+            @xterm/xterm@6.0.0 \
+            @xterm/addon-fit@0.10.0 \
+            esbuild@0.25.0
+
+      - name: Bundle xterm.js for offline use
+        run: |
+          mkdir -p build
+          ./node_modules/.bin/esbuild src/xterm-entry.js \
+            --bundle --minify --format=iife \
+            --target=es2020 \
+            --outfile=build/xterm.bundle.js
+
+      - name: Build the single-file HTML
+        run: python3 scripts/build.py
+
+      - name: Upload standalone HTML
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32-Serial-Terminal-xterm-6.0.0
+          path: dist/terminal-full-ansi.html
+          if-no-files-found: error
+          retention-days: 30
