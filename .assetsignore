@@ -1,0 +1,12 @@
+.git/
+.github/
+src/
+scripts/
+build/
+dist/
+node_modules/
+README.md
+wrangler.jsonc
+.assetsignore
+package.json
+package-lock.json
