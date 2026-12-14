@@ -74,9 +74,8 @@
       }
       requestAnimationFrame(fitTerminal);
 
-      function message(text) {
-        term.writeln('\r\n\x1b[90m' + text + '\x1b[0m');
-      }
+      // Keep the page visually terminal-only: connection/status messages are not printed.
+      function message(_text) {}
 
       async function sendToDevice(data) {
         if (!writer) return;
@@ -168,7 +167,7 @@
 
       // The browser requires a user gesture before showing the USB/serial chooser.
       // A click anywhere in the terminal is that gesture; there is no separate button.
-      terminalElement.addEventListener('pointerdown', () => {
+      terminalElement.addEventListener('click', () => {
         if (!port && !connecting && !chooserAttempted) {
           void chooseDeviceFromGesture();
         }
