@@ -7,7 +7,7 @@ This repository builds a **single standalone HTML file** for the ESP32 Web Seria
 GitHub Actions builds it automatically on every push. You can also run it manually from **Actions → Build standalone ESP32 terminal → Run workflow**.
 
 The workflow:
-1. Installs the pinned xterm.js 6.0.0 package and its compatible Fit addon 0.10.0.
+1. Installs the pinned xterm.js 6.0.0 package and its compatible Fit addon 0.11.0.
 2. Bundles both into one browser script.
 3. embeds the xterm stylesheet and JavaScript directly into the HTML.
 4. uploads `dist/terminal-full-ansi.html` as the workflow artifact.
@@ -23,4 +23,4 @@ Web Serial is a browser API; the page does not provide a shell or a pseudo-termi
 ## Source
 
 - xterm.js 6.0.0: https://www.npmjs.com/package/@xterm/xterm
-- compatible Fit addon 0.10.0: https://github.com/xtermjs/xterm.js/releases/tag/6.0.0
+- compatible Fit addon 0.11.0: https://github.com/xtermjs/xterm.js/releases/tag/6.0.0
