@@ -17,8 +17,9 @@ fit_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/
 if css_link not in html or core_script not in html or fit_script not in html:
     raise SystemExit("The expected xterm.js CDN tags were not found in the source HTML.")
 
-html = html.replace(css_link, "<style>\\n" + css + "\\n</style>", 1)
-html = html.replace(core_script + "\\n  " + fit_script, "<script>\\n" + js + "\\n</script>", 1)
+html = html.replace(css_link, "<style>" + css + "</style>", 1)
+html = html.replace(core_script, "<script>" + js + "</script>", 1)
+html = html.replace(fit_script, "", 1)
 
 if "cdn.jsdelivr.net" in html:
     raise SystemExit("A CDN dependency remains; refusing to publish a non-standalone file.")
