@@ -3,49 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ESP32 Serial Terminal — xterm.js 6.0.0</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/css/xterm.css">
+  <title>ESP32 Serial Terminal</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
-    body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
-    #toolbar {
-      min-height: 42px; padding: 6px 10px; display: flex; align-items: center;
-      gap: 8px; color: #ddd; background: #171717; border-bottom: 1px solid #333;
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      background: #000;
     }
-    #status { flex: 1; font-size: 12px; }
-    button {
-      padding: 6px 10px; border: 1px solid #555; border-radius: 4px;
-      color: #eee; background: #292929; cursor: pointer;
+    #terminal {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      padding: 4px; background: #000;
     }
-    button:disabled { opacity: .55; cursor: wait; }
-    #terminal { flex: 1; min-height: 0; width: 100%; padding: 5px; }
     .xterm { height: 100%; }
+    .xterm-viewport { overflow-y: auto !important; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js"></script>
 </head>
 <body>
-  <div id="toolbar">
-    <span id="status">Not connected</span>
-    <button id="connect" type="button">Connect serial</button>
-    <button id="clear" type="button">Clear</button>
-  </div>
   <div id="terminal" aria-label="Serial terminal"></div>
-
   <script>
     'use strict';
 
     (() => {
       const BAUD_RATE = 115200;
-      const statusEl = document.getElementById('status');
-      const connectButton = document.getElementById('connect');
-      const clearButton = document.getElementById('clear');
       const terminalElement = document.getElementById('terminal');
 
       if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') {
-        statusEl.textContent = 'Could not load xterm.js. Rebuild the standalone file.';
-        connectButton.disabled = true;
+        terminalElement.textContent = 'Unable to load the terminal engine.';
         return;
       }
 
@@ -65,145 +50,177 @@
           selectionBackground: '#555555'
         }
       });
+
       const fitAddon = new FitAddon.FitAddon();
       term.loadAddon(fitAddon);
       term.open(terminalElement);
+      term.focus();
 
       let port = null;
       let reader = null;
       let writer = null;
-      let reading = false;
       let connecting = false;
-      let disconnecting = false;
+      let chooserAttempted = false;
+      let userRequestedChooser = false;
       const encoder = new TextEncoder();
 
-      function setStatus(message) { statusEl.textContent = message; }
       function fitTerminal() {
         try { fitAddon.fit(); } catch (_) {}
       }
+
       window.addEventListener('resize', fitTerminal);
       if ('ResizeObserver' in window) {
         new ResizeObserver(fitTerminal).observe(terminalElement);
       }
       requestAnimationFrame(fitTerminal);
 
+      function message(text) {
+        term.writeln('\r\n\x1b[90m' + text + '\x1b[0m');
+      }
+
       async function sendToDevice(data) {
         if (!writer) return;
         try {
           await writer.write(encoder.encode(data));
         } catch (error) {
-          setStatus(`Serial write error: ${error.message}`);
+          message('Serial write error: ' + error.message);
         }
       }
 
       term.onData(data => { void sendToDevice(data); });
       term.onBinary(data => { void sendToDevice(data); });
 
-      async function disconnectSerial() {
-        if (disconnecting) return;
-        disconnecting = true;
-        setStatus('Disconnecting…');
-        try {
-          if (reader) {
-            try { await reader.cancel(); } catch (_) {}
-            try { reader.releaseLock(); } catch (_) {}
-          }
-          if (writer) {
-            try { await writer.close(); } catch (_) {}
-            try { writer.releaseLock(); } catch (_) {}
-          }
-          if (port) {
-            try { await port.close(); } catch (_) {}
-          }
-        } finally {
-          reader = null;
-          writer = null;
-          port = null;
-          reading = false;
-          connecting = false;
-          disconnecting = false;
-          connectButton.textContent = 'Connect serial';
-          connectButton.disabled = false;
-          setStatus('Not connected');
+      async function closePort() {
+        const oldReader = reader;
+        const oldWriter = writer;
+        const oldPort = port;
+        reader = null;
+        writer = null;
+        port = null;
+
+        if (oldReader) {
+          try { await oldReader.cancel(); } catch (_) {}
+          try { oldReader.releaseLock(); } catch (_) {}
+        }
+        if (oldWriter) {
+          try { oldWriter.releaseLock(); } catch (_) {}
+        }
+        if (oldPort) {
+          try { await oldPort.close(); } catch (_) {}
         }
       }
 
-      async function connectSerial() {
-        if (port || connecting || disconnecting) return;
-        if (!('serial' in navigator)) {
-          setStatus('Web Serial needs Chrome/Edge on HTTPS or localhost.');
-          return;
-        }
-
+      async function connectPort(selectedPort, label) {
+        if (connecting || port) return;
         connecting = true;
-        connectButton.disabled = true;
-        setStatus('Choose your serial device…');
-        let selectedPort;
         try {
-          selectedPort = await navigator.serial.requestPort();
           await selectedPort.open({ baudRate: BAUD_RATE });
           port = selectedPort;
-          writer = port.writable.getWriter();
-          reader = port.readable.getReader();
-          reading = true;
-          connecting = false;
-          connectButton.disabled = false;
-          connectButton.textContent = 'Disconnect';
-          setStatus(`Connected · ${BAUD_RATE} baud`);
-          fitTerminal();
+          writer = selectedPort.writable.getWriter();
+          reader = selectedPort.readable.getReader();
           term.focus();
+          fitTerminal();
+          if (label) message(label + ' connected at ' + BAUD_RATE + ' baud.');
 
           const decoder = new TextDecoder('utf-8');
-          while (reading && port && reader) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            if (value && value.length) {
-              const text = decoder.decode(value, { stream: true });
-              if (text) term.write(text);
+          while (port === selectedPort && reader) {
+            const result = await reader.read();
+            if (result.done) break;
+            if (result.value && result.value.length) {
+              const decoded = decoder.decode(result.value, { stream: true });
+              if (decoded) term.write(decoded);
             }
           }
           const tail = decoder.decode();
           if (tail) term.write(tail);
-          if (!disconnecting) await disconnectSerial();
-        } catch (error) {
-          if (error.name === 'NotFoundError') {
-            setStatus('No device selected');
-          } else {
-            setStatus(`Serial error: ${error.message}`);
+          if (port === selectedPort) {
+            await closePort();
+            message('USB serial device disconnected.');
           }
-          if (port) await disconnectSerial();
+        } catch (error) {
+          if (port === selectedPort) await closePort();
+          message('Serial connection failed: ' + error.message);
         } finally {
           connecting = false;
-          if (!port) connectButton.disabled = false;
         }
       }
 
-      connectButton.addEventListener('click', () => {
-        if (port) void disconnectSerial();
-        else void connectSerial();
+      async function chooseDeviceFromGesture() {
+        if (port || connecting || chooserAttempted) return;
+        chooserAttempted = true;
+        userRequestedChooser = true;
+        if (!('serial' in navigator)) {
+          message('Web Serial is unavailable. Open this page in Chrome or Edge over HTTPS or localhost.');
+          return;
+        }
+        try {
+          const selectedPort = await navigator.serial.requestPort();
+          await connectPort(selectedPort, 'USB serial device');
+        } catch (error) {
+          if (error.name === 'NotFoundError') {
+            message('No device selected. Click the terminal to try again.');
+          } else {
+            message('USB selection failed: ' + error.message);
+          }
+          chooserAttempted = false;
+        }
+      }
+
+      // The browser requires a user gesture before showing the USB/serial chooser.
+      // A click anywhere in the terminal is that gesture; there is no separate button.
+      terminalElement.addEventListener('pointerdown', () => {
+        if (!port && !connecting && !chooserAttempted) {
+          void chooseDeviceFromGesture();
+        }
       });
 
-      clearButton.addEventListener('click', () => {
-        term.clear();
-        term.focus();
-      });
+      // Reconnect automatically to a device this site was already authorized to use.
+      async function autoReconnectAuthorizedDevice() {
+        if (!('serial' in navigator)) {
+          message('Web Serial requires Chrome or Edge on HTTPS or localhost.');
+          return;
+        }
+        try {
+          const authorizedPorts = await navigator.serial.getPorts();
+          if (authorizedPorts.length > 0) {
+            await connectPort(authorizedPorts[0], 'Previously authorized USB serial device');
+          } else {
+            message('Connect your USB serial device, then click anywhere in this terminal to select it.');
+          }
+        } catch (error) {
+          message('Could not check authorized USB devices: ' + error.message);
+          message('Click anywhere in the terminal to select a device.');
+        }
+      }
+
+      if ('serial' in navigator) {
+        navigator.serial.addEventListener('disconnect', event => {
+          if (port === event.target) {
+            void closePort().then(() => message('USB serial device disconnected.'));
+          }
+        });
+        navigator.serial.addEventListener('connect', async event => {
+          if (!port && !connecting && !userRequestedChooser) {
+            const authorizedPorts = await navigator.serial.getPorts();
+            if (authorizedPorts.includes(event.target)) {
+              await connectPort(event.target, 'USB serial device detected');
+            }
+          }
+        });
+      }
 
       term.onResize(({ cols, rows }) => {
-        if (writer) void sendToDevice(`\x1b[8;${rows};${cols}t`);
+        if (writer) void sendToDevice('\x1b[8;' + rows + ';' + cols + 't');
       });
 
       window.addEventListener('beforeunload', () => {
         try { if (reader) void reader.cancel(); } catch (_) {}
-        try { if (writer) void writer.close(); } catch (_) {}
+        try { if (writer) writer.releaseLock(); } catch (_) {}
         try { if (port) void port.close(); } catch (_) {}
       });
 
-      term.writeln('\x1b[1;32mESP32 Serial Terminal\x1b[0m');
-      term.writeln('xterm.js 6.0.0 · 115200 baud');
-      term.writeln('Click Connect serial, choose the ESP32 port, and press Enter if needed.');
-      term.writeln('');
       fitTerminal();
-      term.focus();
+      void autoReconnectAuthorizedDevice();
     })();
   </script>
 </body>
