@@ -14,12 +14,22 @@ css_link = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xte
 core_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js"></script>'
 fit_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js"></script>'
 
-if css_link not in html or core_script not in html or fit_script not in html:
-    raise SystemExit("The expected xterm.js CDN tags were not found in the source HTML.")
+# The source may already contain application CSS without the xterm stylesheet link.
+# Always inject the bundled xterm stylesheet exactly once.
+if css_link in html:
+    html = html.replace(css_link, "<style>" + css + "</style>", 1)
+elif "</head>" in html:
+    html = html.replace("</head>", "<style>" + css + "</style>\\n</head>", 1)
+else:
+    raise SystemExit("The HTML source has no closing </head> tag.")
 
-html = html.replace(css_link, "<style>" + css + "</style>", 1)
+if core_script not in html:
+    raise SystemExit("The expected xterm.js 6.0.0 script tag was not found.")
 html = html.replace(core_script, "<script>" + js + "</script>", 1)
-html = html.replace(fit_script, "", 1)
+
+# The FitAddon is bundled with the application entry point.
+if fit_script in html:
+    html = html.replace(fit_script, "", 1)
 
 if "cdn.jsdelivr.net" in html:
     raise SystemExit("A CDN dependency remains; refusing to publish a non-standalone file.")
