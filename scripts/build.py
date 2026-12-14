@@ -12,7 +12,7 @@ js = BUNDLE.read_text(encoding="utf-8")
 
 css_link = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/css/xterm.css">'
 core_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js"></script>'
-fit_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>'
+fit_script = '<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js"></script>'
 
 if css_link not in html or core_script not in html or fit_script not in html:
     raise SystemExit("The expected xterm.js CDN tags were not found in the source HTML.")
