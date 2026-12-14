@@ -24,7 +24,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock \
             @xterm/xterm@6.0.0 \
-            @xterm/addon-fit@0.10.0 \
+            @xterm/addon-fit@0.11.0 \
             esbuild@0.25.0
 
       - name: Bundle xterm.js for offline use
